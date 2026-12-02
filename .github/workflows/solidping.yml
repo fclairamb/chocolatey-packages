@@ -72,11 +72,14 @@ jobs:
         run: |
           $version = '${{ steps.pack.outputs.version }}'
           $url = "https://community.chocolatey.org/packages/solidping/$version"
+          # The OData feed also answers 200 for a version still in moderation.
+          $api = "https://community.chocolatey.org/api/v2/Packages(Id='solidping',Version='$version')"
           try {
-            $status = (Invoke-WebRequest -Uri $url -UseBasicParsing -MaximumRedirection 0 -ErrorAction Stop).StatusCode
+            $status = (Invoke-WebRequest -Uri $api -UseBasicParsing -ErrorAction Stop).StatusCode
           } catch {
             $status = [int]$_.Exception.Response.StatusCode
           }
+          Write-Host "Community repository lookup for $version answered $status"
           if ($status -eq 200) {
             Write-Host "solidping $version is already on the community repository ($url)"
             exit 0
