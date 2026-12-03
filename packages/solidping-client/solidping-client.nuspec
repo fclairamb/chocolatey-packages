@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>solidping-client</id>
+    <version>0.62.0</version>
+    <title>SolidPing CLI (sp)</title>
+    <authors>Florent Clairambault</authors>
+    <owners>fclairamb</owners>
+    <packageSourceUrl>https://github.com/fclairamb/chocolatey-packages/tree/main/packages/solidping-client</packageSourceUrl>
+    <projectUrl>https://www.solidping.io</projectUrl>
+    <projectSourceUrl>https://github.com/fclairamb/solidping</projectSourceUrl>
+    <docsUrl>https://docs.solidping.io</docsUrl>
+    <bugTrackerUrl>https://github.com/fclairamb/solidping/issues</bugTrackerUrl>
+    <iconUrl>https://www.solidping.io/img/logo.png</iconUrl>
+    <licenseUrl>https://github.com/fclairamb/solidping/blob/main/LICENSE</licenseUrl>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <copyright>Copyright (c) Florent Clairambault</copyright>
+    <tags>solidping sp cli monitoring uptime uptime-monitoring status-page alerting healthcheck foss</tags>
+    <summary>SolidPing CLI (sp): manage and monitor SolidPing instances from the command line.</summary>
+    <description><![CDATA[`sp` is the command-line client of [SolidPing](https://www.solidping.io), the self-hostable uptime and synthetic monitoring server. It manages and monitors SolidPing instances: checks, results, incidents, status pages and more.
+
+This package only installs the `sp` CLI. To run a SolidPing server, install the `solidping` package.
+
+## Usage
+
+    sp --help
+
+In PowerShell, `sp` is a built-in alias of `Set-ItemProperty`: call the CLI as `sp.exe` there (`sp.exe --help`). Command Prompt and other shells can use `sp`.
+
+Documentation: https://docs.solidping.io
+]]></description>
+    <releaseNotes>https://github.com/fclairamb/solidping/releases/tag/v0.62.0</releaseNotes>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
