@@ -1,0 +1,25 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended"],
+  "enabledManagers": ["github-actions"],
+  "prConcurrentLimit": 1,
+  "packageRules": [
+    {
+      "description": "CI actions, minor/patch/digest: one grouped PR, squash-merged once CI is green",
+      "matchManagers": ["github-actions"],
+      "matchUpdateTypes": ["minor", "patch", "digest"],
+      "groupName": "github-actions (non-major)",
+      "addLabels": ["deps"],
+      "automerge": true,
+      "automergeType": "pr",
+      "automergeStrategy": "squash",
+      "platformAutomerge": true
+    },
+    {
+      "description": "Major updates: no automerge",
+      "matchUpdateTypes": ["major"],
+      "addLabels": ["deps"],
+      "automerge": false
+    }
+  ]
+}
