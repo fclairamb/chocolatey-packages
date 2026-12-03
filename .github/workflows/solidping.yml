@@ -16,8 +16,12 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  package:
+  # Bumps every solidping package at once, in a single commit, so the
+  # package jobs below never race to push.
+  bump:
     runs-on: windows-latest
+    outputs:
+      ref: ${{ steps.commit.outputs.ref }}
     defaults:
       run:
         shell: pwsh
@@ -32,22 +36,48 @@ jobs:
         run: ./scripts/bump-solidping.ps1
 
       - name: Commit the bump
+        id: commit
         if: steps.bump.outputs.changed == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add packages/solidping
-          git commit -m "solidping: update to ${{ steps.bump.outputs.version }}"
+          git add packages
+          git commit -m "${{ steps.bump.outputs.packages }}: update to ${{ steps.bump.outputs.version }}"
           git push
+          "ref=$(git rev-parse HEAD)" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+  package:
+    needs: bump
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: solidping
+            exe: solidping.exe
+          # In PowerShell `sp` is an alias of Set-ItemProperty: always call sp.exe.
+          - id: solidping-client
+            exe: sp.exe
+    defaults:
+      run:
+        shell: pwsh
+    env:
+      PKG: ${{ matrix.id }}
+      EXE: ${{ matrix.exe }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          # The bump commit when there is one (empty: the event's commit).
+          ref: ${{ needs.bump.outputs.ref }}
 
       - name: Pack
         id: pack
-        working-directory: packages/solidping
+        working-directory: packages/${{ matrix.id }}
         run: |
-          [xml]$xml = Get-Content solidping.nuspec
+          [xml]$xml = Get-Content "$env:PKG.nuspec"
           $version = $xml.package.metadata.version
           New-Item -ItemType Directory -Force -Path "$env:GITHUB_WORKSPACE\out" | Out-Null
-          choco pack solidping.nuspec --outputdirectory "$env:GITHUB_WORKSPACE\out"
+          choco pack "$env:PKG.nuspec" --outputdirectory "$env:GITHUB_WORKSPACE\out"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
@@ -55,14 +85,14 @@ jobs:
         working-directory: out
         run: |
           $version = '${{ steps.pack.outputs.version }}'
-          choco install solidping --version $version -s . -y --no-progress
+          choco install $env:PKG --version $version -s . -y --no-progress
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $out = & solidping --version
+          $out = & $env:EXE --version
           Write-Host $out
           if ("$out" -notmatch [regex]::Escape($version)) { throw "unexpected version output: $out" }
-          choco uninstall solidping -y
+          choco uninstall $env:PKG -y
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (Get-Command solidping -ErrorAction SilentlyContinue) { throw "shim still present after uninstall" }
+          if (Get-Command $env:EXE -CommandType Application -ErrorAction SilentlyContinue) { throw "shim still present after uninstall" }
 
       - name: Push to the Chocolatey community repository
         if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
@@ -71,25 +101,25 @@ jobs:
           CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
         run: |
           $version = '${{ steps.pack.outputs.version }}'
-          $url = "https://community.chocolatey.org/packages/solidping/$version"
+          $url = "https://community.chocolatey.org/packages/$env:PKG/$version"
           # The OData feed also answers 200 for a version still in moderation.
-          $api = "https://community.chocolatey.org/api/v2/Packages(Id='solidping',Version='$version')"
+          $api = "https://community.chocolatey.org/api/v2/Packages(Id='$env:PKG',Version='$version')"
           try {
             $status = (Invoke-WebRequest -Uri $api -UseBasicParsing -ErrorAction Stop).StatusCode
           } catch {
             $status = [int]$_.Exception.Response.StatusCode
           }
-          Write-Host "Community repository lookup for $version answered $status"
+          Write-Host "Community repository lookup for $env:PKG $version answered $status"
           if ($status -eq 200) {
-            Write-Host "solidping $version is already on the community repository ($url)"
+            Write-Host "$env:PKG $version is already on the community repository ($url)"
             exit 0
           }
           if (-not $env:CHOCOLATEY_API_KEY) { throw "CHOCOLATEY_API_KEY is not set" }
-          $log = choco push "solidping.$version.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY 2>&1 | Out-String
+          $log = choco push "$env:PKG.$version.nupkg" --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY 2>&1 | Out-String
           Write-Host $log
           if ($LASTEXITCODE -ne 0) {
             if ($log -match 'already exists|409|Conflict') {
-              Write-Host "solidping $version was already pushed"
+              Write-Host "$env:PKG $version was already pushed"
               exit 0
             }
             exit $LASTEXITCODE
