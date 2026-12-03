@@ -99,6 +99,7 @@ jobs:
         working-directory: out
         env:
           CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           $version = '${{ steps.pack.outputs.version }}'
           $url = "https://community.chocolatey.org/packages/$env:PKG/$version"
@@ -121,6 +122,26 @@ jobs:
             if ($log -match 'already exists|409|Conflict') {
               Write-Host "$env:PKG $version was already pushed"
               exit 0
+            }
+            # The community repository answers 403 to a new version of a package
+            # whose earlier version is still awaiting moderation (always the case
+            # until its first version is approved). Skip with a warning then: a
+            # later run pushes the latest version once moderation is done.
+            if ($log -match '403') {
+              $releases = Invoke-RestMethod -Uri 'https://api.github.com/repos/fclairamb/solidping/releases?per_page=20' `
+                -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'chocolatey-packages-push' }
+              foreach ($r in $releases) {
+                $v = $r.tag_name.TrimStart('v')
+                if ($v -eq $version) { continue }
+                try {
+                  [xml]$entry = (Invoke-WebRequest -Uri "https://community.chocolatey.org/api/v2/Packages(Id='$env:PKG',Version='$v')" -UseBasicParsing -ErrorAction Stop).Content
+                } catch { continue }
+                $status = $entry.entry.properties.PackageStatus
+                if ($status -eq 'Submitted') {
+                  Write-Host "::warning::$env:PKG $version not pushed: $env:PKG $v is still awaiting moderation (https://community.chocolatey.org/packages/$env:PKG/$v)"
+                  exit 0
+                }
+              }
             }
             exit $LASTEXITCODE
           }
