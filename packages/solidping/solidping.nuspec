@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>solidping</id>
-    <version>0.61.0</version>
+    <version>0.62.1</version>
     <title>SolidPing</title>
     <authors>Florent Clairambault</authors>
     <owners>fclairamb</owners>
@@ -40,7 +40,7 @@ Then open the dashboard on http://localhost:4000 and sign in as `admin@solidping
 
 Documentation: https://docs.solidping.io
 ]]></description>
-    <releaseNotes>https://github.com/fclairamb/solidping/releases/tag/v0.61.0</releaseNotes>
+    <releaseNotes>https://github.com/fclairamb/solidping/releases/tag/v0.62.1</releaseNotes>
   </metadata>
   <files>
     <file src="tools\**" target="tools" />
