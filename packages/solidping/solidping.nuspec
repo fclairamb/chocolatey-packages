@@ -34,7 +34,7 @@ Start the server:
 
     solidping serve
 
-Then open the dashboard on http://localhost:4000 and sign in as `admin@solidping.io` with the password printed once in the console at the first start (set `SP_ADMIN_PASSWORD` before the first start to choose it). Data is stored in a local SQLite database; every setting is an optional `SP_` environment variable.
+Then open the dashboard on port 4000 of this machine and sign in with the admin email and password printed once in the console at the first start (set `SP_ADMIN_PASSWORD` before the first start to choose the password). Data is stored in a local SQLite database; every setting is an optional `SP_` environment variable.
 
 `solidping service` installs it as a Windows service, and `solidping client` manages a remote SolidPing server from the command line.
 

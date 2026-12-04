@@ -33,6 +33,8 @@ The [solidping workflow](.github/workflows/solidping.yml) runs on `windows-lates
 - on every run, for each package, it packs it, installs it from the local `.nupkg`, checks `solidping --version` / `sp.exe --version`, and uninstalls it;
 - on `main`, it pushes each package to the Chocolatey community repository when that version is not there yet.
 
+When moderation sends a version back (Waiting for Maintainer), fix the package files on `main`, then run the workflow by hand with `resubmit_package` and `resubmit_version`: it rebuilds that version with the current files and uploads it again, as Chocolatey asks. Newer versions are held until the first one is approved.
+
 The packages download `solidping-windows-amd64.zip` / `sp-windows-amd64.zip` from the GitHub release and verify them against the checksum published in `solidping-checksums.txt` / `sp-checksums.txt`; no binary is embedded.
 
 Issues with the package: open an issue here. Issues with SolidPing itself: https://github.com/fclairamb/solidping/issues

@@ -7,6 +7,18 @@ on:
   schedule:
     - cron: "17 7 * * *"
   workflow_dispatch:
+    inputs:
+      resubmit_package:
+        description: >-
+          Package id (solidping or solidping-client) whose version in moderation
+          must be uploaded again, e.g. after fixing a validator finding.
+          Empty: normal run.
+        required: false
+        default: ""
+      resubmit_version:
+        description: Version to upload again (e.g. 0.61.0), with resubmit_package.
+        required: false
+        default: ""
 
 permissions:
   contents: write
@@ -30,7 +42,7 @@ jobs:
 
       - name: Bump to the latest solidping release
         id: bump
-        if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && inputs.resubmit_version == '')
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/bump-solidping.ps1
@@ -64,14 +76,34 @@ jobs:
     env:
       PKG: ${{ matrix.id }}
       EXE: ${{ matrix.exe }}
+      RESUBMIT: ${{ inputs.resubmit_version }}
+      # A resubmit run only builds the package it names (a job-level `if`
+      # cannot read the matrix, so every step checks this).
+      SKIP: ${{ inputs.resubmit_version != '' && inputs.resubmit_package != matrix.id }}
     steps:
       - uses: actions/checkout@v7
+        if: env.SKIP != 'true'
         with:
           # The bump commit when there is one (empty: the event's commit).
           ref: ${{ needs.bump.outputs.ref }}
 
+      # Chocolatey wants a version that failed moderation uploaded again under
+      # the same number, with the fix. Rewrite the package files of this run
+      # (never committed) to that version, keeping the current metadata.
+      - name: Point the package at the version to resubmit
+        if: env.SKIP != 'true' && inputs.resubmit_version != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOLIDPING_TAG: v${{ inputs.resubmit_version }}
+          SOLIDPING_PACKAGE: ${{ matrix.id }}
+        run: |
+          ./scripts/bump-solidping.ps1
+          [xml]$xml = Get-Content "packages/$env:PKG/$env:PKG.nuspec"
+          if ($xml.package.metadata.version -ne $env:RESUBMIT) { throw "$env:PKG is not at $env:RESUBMIT" }
+
       - name: Pack
         id: pack
+        if: env.SKIP != 'true'
         working-directory: packages/${{ matrix.id }}
         run: |
           [xml]$xml = Get-Content "$env:PKG.nuspec"
@@ -82,6 +114,7 @@ jobs:
           "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: Install, run and uninstall
+        if: env.SKIP != 'true'
         working-directory: out
         run: |
           $version = '${{ steps.pack.outputs.version }}'
@@ -95,7 +128,7 @@ jobs:
           if (Get-Command $env:EXE -CommandType Application -ErrorAction SilentlyContinue) { throw "shim still present after uninstall" }
 
       - name: Push to the Chocolatey community repository
-        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        if: env.SKIP != 'true' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
         working-directory: out
         env:
           CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
@@ -111,7 +144,14 @@ jobs:
             $status = [int]$_.Exception.Response.StatusCode
           }
           Write-Host "Community repository lookup for $env:PKG $version answered $status"
-          if ($status -eq 200) {
+          if ($env:RESUBMIT) {
+            # Only a version still in moderation can be uploaded again.
+            if ($status -ne 200) { throw "$env:PKG $version is not on the community repository: nothing to resubmit" }
+            [xml]$entry = (Invoke-WebRequest -Uri $api -UseBasicParsing).Content
+            $pkgStatus = $entry.entry.properties.PackageStatus
+            Write-Host "$env:PKG $version moderation status: $pkgStatus"
+            if ($pkgStatus -ne 'Submitted') { throw "$env:PKG $version is $pkgStatus, not in moderation: refusing to resubmit" }
+          } elseif ($status -eq 200) {
             Write-Host "$env:PKG $version is already on the community repository ($url)"
             exit 0
           }
