@@ -1,5 +1,8 @@
 # Updates every package built from fclairamb/solidping releases (solidping and
 # solidping-client) to the latest release.
+# SOLIDPING_TAG (e.g. v0.61.0) targets that release instead of the latest, and
+# SOLIDPING_PACKAGE limits the update to one package id: the resubmit run of the
+# workflow uses both to rebuild a version that is still in moderation.
 # Sets the step outputs "changed" (true when a package was bumped), "version"
 # and "packages" (the bumped package ids, comma-separated).
 $ErrorActionPreference = 'Stop'
@@ -10,7 +13,11 @@ $packages = [ordered]@{
   'solidping-client' = @('sp-windows-amd64.zip', 'sp-checksums.txt')
 }
 
-$release = Invoke-RestMethod -Uri 'https://api.github.com/repos/fclairamb/solidping/releases/latest' `
+$releaseUrl = 'https://api.github.com/repos/fclairamb/solidping/releases/latest'
+if ($env:SOLIDPING_TAG) {
+  $releaseUrl = "https://api.github.com/repos/fclairamb/solidping/releases/tags/$env:SOLIDPING_TAG"
+}
+$release = Invoke-RestMethod -Uri $releaseUrl `
   -Headers @{ Authorization = "Bearer $env:GH_TOKEN"; 'User-Agent' = 'chocolatey-packages-bump' }
 $tag = $release.tag_name
 $version = $tag.TrimStart('v')
@@ -18,6 +25,7 @@ $base = "https://github.com/fclairamb/solidping/releases/download/$tag"
 
 $bumped = @()
 foreach ($id in $packages.Keys) {
+  if ($env:SOLIDPING_PACKAGE -and $id -ne $env:SOLIDPING_PACKAGE) { continue }
   $asset, $checksums = $packages[$id]
   $pkgDir  = Join-Path $PSScriptRoot "..\packages\$id"
   $nuspec  = Join-Path $pkgDir "$id.nuspec"
